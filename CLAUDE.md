@@ -38,6 +38,7 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 - `python eval_openi.py` (sensitivity + PPV against a human answer key)
 - `python run_nhanes.py` (9,254 real people; labs judge the coded cohort)
 - `python eval_deid.py` (PHI injected into real notes; is the scrubber leaking)
+- `python eval_linkage.py` (real people, real Census surnames, known duplicate records)
 - `python -m pytest -q` (8 tests, all passing)
 
 ## Status
@@ -53,6 +54,11 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 - Open-i (3,955 hand-MeSH-indexed radiology reports) is the first HUMAN answer key in the
   project: COPD sensitivity 0.93, PPV 0.99, zero false positives on 1,363 normal reports.
   It found two bugs MTSamples could not - a missing synonym and hedges read as facts.
+- Record linkage is now measured too (`eval_linkage.py`): 2,000 real NHANES people given
+  real Census surnames, then re-written the way a second hospital system would. Initials
+  scored 0.05, short forms 0.53, married surnames 0.11, and a birth date one year out made
+  49 links of which EVERY ONE was the wrong person. Now 0.78-0.98 with 0 wrong links
+  except 20 same-surname namesakes born a year apart, which need a field this data lacks.
 - De-identification is now measured, not assumed (`eval_deid.py`): 9 kinds of identifier
   injected into 4,966 real notes. Address and age-over-89 recall were 0.0 and other
   people's names 0.2; all nine are 1.0 now, with 0 clinical words lost. A floor, not a
@@ -65,6 +71,8 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 - `data/external/icd10cm/` - official FY2027 ICD-10-CM, 74,879 codes. Source of LOOKALIKES.
 - `data/external/synthea/` - ~1k synthetic patients with real code systems.
 - `data/external/mimic4demo/` - 100 real patients, structured only, no notes.
+- `data/external/names/` - 162,253 US surnames with real frequencies (2010 Census, public
+  domain). Gives record linkage the collision rate America actually has.
 - `data/external/nhanes/` - NHANES 2017-2018 questionnaire, labs, BP, smoking. Public
   domain, no sign-up. Its labs are an answer key the pipeline never sees.
 - `data/external/openi/` - 3,955 real radiology reports, each indexed by hand with MeSH.
@@ -101,7 +109,10 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 - Human answer key (`eval_openi.py`): COPD sensitivity 0.93 and PPV 0.99 on 3,955
   hand-indexed reports. The only PPV in the project that is not self-graded.
 - De-identification (`eval_deid.py`): recall 1.0 on all 9 identifier kinds over 4,966 real
-  notes, 0 clinical words lost. Ground truth is injected, so it tests shape, not messiness.
+  notes, 0 clinical words lost, and 1.0 on messy forms too (short names, misspellings,
+  relatives). Initials stay 0.0 deliberately: "P.O." is "by mouth" in 1,255 of those notes.
+- Record linkage (`eval_linkage.py`): 0.78-0.98 recall with precision 1.00 on every
+  rewriting except a year-wrong birth date (0.99). Real names, real surname collisions.
 - Real labs (`run_nhanes.py`): diagnosis codes catch 0.69 of measured diabetes, 0.63 of
   measured hypertension, 0.00 of PHQ-9 depression. Adult prevalence matches published
   NHANES (13.4% / 32.3% / 15.5%), which is the check that the loader reads the files right.
@@ -121,8 +132,9 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
    medications cannot be coded yet.
 6. Output to the standard OMOP CDM format.
 7. Stronger de-identification: `eval_deid.py` now scores it, so compare against Presidio
-   or Philter on the same injected notes. Also still self-graded: duplicate detection and
-   fuzzy name linking, which no real dataset here exercises (NHANES has no names).
+   or Philter on the same injected notes. ~~Fuzzy name linking~~ now measured too
+   (`eval_linkage.py`). Still self-graded: the wearable arm, and duplicate ROW detection
+   (NHANES is one row per person, so the dedupe path never fires on it).
 8. A simple web demo for pitching (upload CSV → see report).
 
 ## Working agreements

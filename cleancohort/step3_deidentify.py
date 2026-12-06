@@ -18,6 +18,10 @@ STREET = re.compile(r"\b\d{1,5}\s+([A-Z][a-z]+\s){1,3}"
 # HIPAA treats any age above 89 as identifying, because so few people are that old.
 AGE_90_PLUS = re.compile(r"\b(9\d|1\d\d)[\s-]*(?:year|yr)s?[\s-]*old\b", re.IGNORECASE)
 PROVIDER = re.compile(r"\b(?:Dr|Doctor|Mr|Mrs|Ms|Miss|Prof)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?")
+# "her daughter Siobhan" is PHI about someone who never consented to anything.
+RELATIVE = re.compile(r"\b(?:daughter|son|wife|husband|mother|father|sister|brother|"
+                      r"partner|spouse|niece|nephew|grandson|granddaughter|caregiver|"
+                      r"guardian|neighbor|neighbour)\s+(?:named\s+)?[A-Z][a-z]+")
 FACILITY = re.compile(r"\b([A-Z][a-z]+\s){1,3}(Hospital|Medical Center|Medical Centre|Clinic|Health System|Nursing Home)\b")
 
 # First names that are also ordinary clinical words, with how often each appears in 4,966
@@ -50,7 +54,8 @@ def scrub_note(text: str, patient_name: str):
     # priya.okonkwo@example.com into [NAME].[NAME]@example.com, and the domain survives.
     for pattern, tag in [(EMAIL, "[EMAIL]"), (PHONE, "[PHONE]"), (FULL_DATE, "[DATE]"),
                          (MRN_LIKE, "[ID]"), (STREET, "[ADDRESS]"), (AGE_90_PLUS, "[AGE 90+]"),
-                         (PROVIDER, "[NAME]"), (FACILITY, "[PLACE]")]:
+                         (PROVIDER, "[NAME]"), (RELATIVE, "[RELATIVE]"),
+                         (FACILITY, "[PLACE]")]:
         text, n = pattern.subn(tag, text)
         count += n
     if patient_name:
@@ -125,6 +130,15 @@ def deidentify_all(linked: dict, audit, secret_salt: str = "change-me-and-keep-s
 #   first version removed every "may", "will" and "white" when the patient was called that,
 #   which destroyed 1,212 uses of "may" in 4,966 real notes while protecting nobody. The
 #   full name is always removed, so "May Thistlewood" still goes.
+# - A relative is named in a note more often than a patient is, so RELATIVE catches
+#   "her daughter Siobhan" - recall on that was 0.2 before, because it only came out when
+#   the relative happened to share the patient's surname.
+# - Initials are deliberately NOT scrubbed, and that is a leak we accept with our eyes
+#   open. "P.O." is "by mouth" and appears in 1,255 of 4,966 real notes, "B.I.D." is
+#   "twice a day" in 620, and the two-capitals-with-dots shape appears 1,402 times. A
+#   patient written as "P.O." would be removed at the cost of shredding the medication
+#   instructions in a quarter of the corpus, so eval_deid.py reports this at recall 0.0
+#   rather than pretending otherwise.
 # - This happens BEFORE any AI reads the notes, so private info never leaves the hospital.
 # - This is a teaching version. Real tools use stronger, tested de-identification
 #   (e.g. Philter, Presidio) and expert review.

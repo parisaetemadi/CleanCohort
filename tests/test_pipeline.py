@@ -273,3 +273,33 @@ def test_scrubber_keeps_clinical_words_that_are_also_names():
     assert "May Thistlewood" not in out
     assert "may be worse at night" in out
 
+
+def test_linking_handles_the_ways_a_name_gets_rewritten():
+    """Each form here was measured on 2,000 real people in eval_linkage.py."""
+    from cleancohort.step2_link import names_agree
+
+    for written_as in ["Robert Smith", "Bob Smith", "R. Smith", "Robert J. Smith",
+                       "Smith, Robert", "Robert Smith-Jones", "Robert Smit"]:
+        assert names_agree("Robert Smith", written_as) >= 0.85, written_as
+    # A different person with the same first name must NOT agree.
+    assert names_agree("Robert Smith", "Robert Johnson") == 0.0
+
+
+def test_linking_refuses_to_choose_between_two_equal_matches():
+    """A wrong link merges two patients and nothing downstream can detect it."""
+    from cleancohort.audit import AuditLog
+    from cleancohort.step2_link import link_surveys
+
+    index = pd.DataFrame([{"mrn": "1", "name": "John Smith", "dob": "1970-07-01", "sex": "M"},
+                          {"mrn": "2", "name": "John Smith", "dob": "1970-07-01", "sex": "M"}])
+    survey = pd.DataFrame([{"survey_id": "s1", "name": "Jon Smith", "dob": "1970-07-01"}])
+    audit = AuditLog()
+    assert link_surveys(survey, index, audit).iloc[0]["mrn"] is None
+    assert "match equally well" in audit.to_frame().iloc[-1]["rule"]
+
+
+def test_relatives_named_in_a_note_are_scrubbed_too():
+    """A relative never consented to anything - recall on this was 0.2."""
+    out, _ = scrub_note("Lives with her daughter Siobhan.", "Priya Okonkwo")
+    assert "Siobhan" not in out
+

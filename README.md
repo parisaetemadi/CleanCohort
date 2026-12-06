@@ -114,6 +114,12 @@ for f in DEMO_J DIQ_J BPQ_J MCQ_J DPQ_J GHB_J GLU_J BMX_J BPX_J SMQ_J HUQ_J; do
     "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/$f.xpt"
 done
 
+# 2010 Census surnames: real name frequencies for eval_linkage.py
+mkdir -p data/external/names
+curl -L -o data/external/names/surnames.zip \
+  https://www2.census.gov/topics/genealogy/2010surnames/names.zip
+unzip -q -o data/external/names/surnames.zip -d data/external/names
+
 # Open-i: 3,955 real radiology reports, each MeSH-indexed by hand (python eval_openi.py)
 mkdir -p data/external/openi
 curl -L -o data/external/openi/reports.tgz \
@@ -206,8 +212,45 @@ and "May Thistlewood" still goes. One more leak surfaced from ordering: scrubbin
 first turned `priya.okonkwo@example.com` into `[NAME].[NAME]@example.com`, leaving the
 domain, so patterns now run before names.
 
-This is a floor, not a certificate. Real PHI is messier — nicknames, initials, misspellings
-— and recall 1.0 only means the scrubber removes identifiers shaped like the ones we wrote.
+That messiness is now measured too, not just admitted — the same patient written as a short
+form, a misspelling, in lower case, and a relative named in passing:
+
+| Written as | Recall before | After |
+|---|---|---|
+| `Bob Smith`, `bob smith`, `Smth` | 1.00 | 1.00 |
+| `her daughter Siobhan` | **0.20** | 1.00 |
+| `P.O.` (initials) | **0.00** | **0.00 — on purpose** |
+
+Initials stay a leak with our eyes open: `P.O.` is "by mouth" in 1,255 of these 4,966
+notes and `B.I.D.` is "twice a day" in 620, so scrubbing that shape would shred the
+medication instructions of a quarter of the corpus. The table reports it rather than
+hiding it. Recall 1.0 still only means the scrubber removes identifiers *shaped* like the
+ones we wrote — a floor that can fall, not a pass.
+
+### What measuring record linkage changed
+
+Linking was the last step with no real test: NHANES ships no names and Synthea's are
+generated. So this borrows real people from one source and real names from another — 2,000
+NHANES records with surnames drawn from the 2010 US Census by their true frequency, which
+makes 220 of them share a name with someone else. Only the mistakes are ours, and they are
+the ones a second hospital system makes. `python eval_linkage.py`:
+
+| The second system wrote | Recall before | After | Wrong-person links before | After |
+|---|---|---|---|---|
+| the name cleanly | 0.99 | 0.98 | 16 | **0** |
+| a typo (`Smit`) | 0.99 | 0.98 | 16 | **0** |
+| an initial (`J. Smith`) | **0.05** | 0.97 | 38 | **0** |
+| a short form (`Bob`) | **0.53** | 0.78 | 21 | **0** |
+| a married surname (`Smith-Jones`) | **0.11** | 0.98 | 10 | **0** |
+| `Smith, John` | **0.00** | 0.98 | 0 | 0 |
+| a birth date a year out | **0.00** | 0.97 | **49 — every link wrong** | 20 |
+
+Precision matters more than recall here: a missed link loses one person's survey, but a
+wrong link merges two patients and nothing downstream can detect it. The fix was to compare
+surname and first name separately instead of running a ratio over the whole string, expand
+short forms, treat a nearby birth date as a *candidate* only, and **refuse to link when two
+people match equally well** — an unlinked record with a reason in the audit log is a
+result; a silent wrong merge is not.
 
 ### Negation, measured against labels
 
@@ -228,6 +271,7 @@ python train_negation.py     # reproduces the table
 python eval_openi.py         # sensitivity and PPV against a human answer key
 python run_nhanes.py         # 9,254 real people, labs as the answer key
 python eval_deid.py          # does the scrubber actually remove identifiers
+python eval_linkage.py       # real people + real Census surnames + known duplicates
 ```
 
 **The classifier lost**, and that is the useful result: negation is regular enough that a

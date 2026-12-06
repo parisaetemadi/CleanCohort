@@ -88,6 +88,38 @@ def overscrub_table(notes, seed=7) -> pd.DataFrame:
     return pd.DataFrame(rows).sort_values("clinical_words_lost", ascending=False)
 
 
+MESSY = ["nickname", "misspelled_surname", "lowercase", "relative", "initials"]
+
+
+def messy_items(name: str, rng) -> list[tuple[str, str]]:
+    """The same patient, written the way a human actually writes them."""
+    first, last = name.split(" ", 1)
+    short = {"James": "Jim", "Robert": "Bob", "William": "Bill", "Priya": "Pri",
+             "Marcus": "Marc", "Dolores": "Dot", "Ahmed": "Ali", "Siobhan": "Shiv"}
+    i = rng.randrange(1, len(last))
+    return [
+        ("nickname", f"{short.get(first, first[:3])} {last}"),
+        ("misspelled_surname", f"{first} {last[:i]}{last[i:i + 1].upper()}{last[i:]}"),
+        ("lowercase", f"{first.lower()} {last.lower()}"),
+        ("relative", f"her daughter {rng.choice(FIRST)}"),
+        ("initials", f"{first[0]}.{last[0]}."),
+    ]
+
+
+def messy_table(notes, seed=7) -> pd.DataFrame:
+    rng = random.Random(seed)
+    found = {k: 0 for k in MESSY}
+    for text in notes:
+        first, last = rng.choice(FIRST), rng.choice(LAST)
+        name = f"{first} {last}"
+        items = messy_items(name, rng)
+        scrubbed, _ = scrub_note(inject(text, items, rng), name)
+        for kind, value in items:
+            found[kind] += value not in scrubbed
+    return pd.DataFrame([{"written as": k, "injected": len(notes), "removed": found[k],
+                          "recall": round(found[k] / len(notes), 2)} for k in MESSY])
+
+
 def main():
     if not NOTES.exists():
         sys.exit(f"{NOTES} not found - see 'Free health data' in README.md for the download")
@@ -96,6 +128,9 @@ def main():
 
     print("=== Recall: of the identifiers put in, how many were removed ===")
     print(recall_table(notes).to_string(index=False))
+
+    print("\n=== The same patient, written the way humans write ===")
+    print(messy_table(notes).to_string(index=False))
 
     print("\n=== Over-scrubbing: the patient's name is also a clinical word ===")
     print(overscrub_table(notes).to_string(index=False))
@@ -118,7 +153,16 @@ if __name__ == "__main__":
 # - The second table is the half a recall score hides. A scrubber can reach 1.0 by deleting
 #   everything, so it also measures the note's own wording: with the patient called May,
 #   the old scrubber destroyed 1,212 uses of "may". Now 0, and the full name still goes.
-# - This is not a certificate. Recall 1.0 here means the scrubber removes identifiers
-#   SHAPED like the ones we wrote; real PHI is messier (nicknames, misspellings, initials,
-#   "the patient's daughter Siobhan"). Treat it as a floor that can fall, not a pass.
+# - The third table is that messiness, measured rather than admitted: the same patient
+#   written as a short form, a misspelling, in lower case, and a relative named in passing.
+#   "her daughter Siobhan" came out only 20% of the time until a pattern was added for it.
+# - Short forms and misspellings pass for a reason worth knowing: the surname survives both,
+#   and the surname is what the scrubber matches. A note that gives only a short FIRST name
+#   would still leak, and nothing here tests that, because the record always has the name.
+# - Initials stay at 0.0 on purpose. "P.O." is "by mouth" in 1,255 of these 4,966 notes and
+#   "B.I.D." is "twice a day" in 620; the two-capitals shape appears 1,402 times. Scrubbing
+#   it would shred the medication instructions of a quarter of the corpus to catch a form
+#   of identifier that is rare in practice. The table reports the leak instead of hiding it.
+# - This is not a certificate. Recall 1.0 means the scrubber removes identifiers SHAPED
+#   like the ones we wrote. Treat it as a floor that can fall, not a pass.
 # ---------------------------------------------------------------------------
