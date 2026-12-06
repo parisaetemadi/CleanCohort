@@ -254,3 +254,22 @@ def test_nhanes_borderline_diabetes_is_written_out_not_hidden():
     assert diagnosis_text(pd.Series({"DIQ010": 9.0})) == ""
     assert map_term("borderline diabetes")[0] is None
 
+
+def test_scrubber_removes_every_kind_of_identifier():
+    """Each line here was a leak eval_deid.py found on 4,966 real notes."""
+    note = ("Seen with Dr. Lindqvist at Abara Memorial Hospital. Lives at 42 Pinecrest "
+            "Avenue. Reach at priya.okonkwo@example.com or (403) 555-1234. She is 94 "
+            "years old. MRN 884412, seen 3/14/2021.")
+    out, _ = scrub_note(note, "Priya Okonkwo")
+    for leaked in ["Lindqvist", "Memorial Hospital", "Pinecrest", "@example.com",
+                   "555-1234", "94 years old", "884412", "3/14/2021"]:
+        assert leaked not in out, leaked
+
+
+def test_scrubber_keeps_clinical_words_that_are_also_names():
+    """A patient called May must not take "may be" with her - 1,212 uses in real notes."""
+    out, _ = scrub_note("May Thistlewood reports pain that may be worse at night.",
+                        "May Thistlewood")
+    assert "May Thistlewood" not in out
+    assert "may be worse at night" in out
+

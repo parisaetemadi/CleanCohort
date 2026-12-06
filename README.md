@@ -185,6 +185,30 @@ Two real defects surfaced on the first run: 1,426 weights were deleted as "impos
 because the plausibility range started at 25 kg and NHANES includes children, and every
 stored zero in an NHANES `.xpt` file arrives as `5.4e-79`, so a PHQ-9 of 0 was not 0.
 
+### What measuring the scrubber changed
+
+No open corpus marks up real PHI, so the answer key is manufactured: nine invented
+identifiers go into each of 4,966 real MTSamples notes at known places, and anything left
+behind is a leak. `python eval_deid.py`:
+
+| Identifier | Recall before | After |
+|---|---|---|
+| Street address | **0.00** | 1.00 |
+| Age over 89 (identifying under HIPAA) | **0.00** | 1.00 |
+| Another person's name (doctor, relative) | **0.20** | 1.00 |
+| Hospital or clinic name | **0.20** | 1.00 |
+| Name, phone, date, MRN, email | 1.00 | 1.00 |
+
+Recall alone is a trap, though: a scrubber scores 1.0 by deleting everything. The second
+table measures the opposite failure — with the patient called May, the old scrubber
+destroyed **1,212** uses of the word "may" in real notes while protecting nobody. Now 0,
+and "May Thistlewood" still goes. One more leak surfaced from ordering: scrubbing the name
+first turned `priya.okonkwo@example.com` into `[NAME].[NAME]@example.com`, leaving the
+domain, so patterns now run before names.
+
+This is a floor, not a certificate. Real PHI is messier — nicknames, initials, misspellings
+— and recall 1.0 only means the scrubber removes identifiers shaped like the ones we wrote.
+
 ### Negation, measured against labels
 
 Deciding whether a note says a patient **has** a condition or says they **do not** is what
@@ -203,6 +227,7 @@ Held out **by report**, so no summary's wording appears on both sides:
 python train_negation.py     # reproduces the table
 python eval_openi.py         # sensitivity and PPV against a human answer key
 python run_nhanes.py         # 9,254 real people, labs as the answer key
+python eval_deid.py          # does the scrubber actually remove identifiers
 ```
 
 **The classifier lost**, and that is the useful result: negation is regular enough that a

@@ -37,6 +37,7 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 - `python run_demo.py` (rules) / `python run_demo.py --use-llm` (needs `anthropic` + `ANTHROPIC_API_KEY`)
 - `python eval_openi.py` (sensitivity + PPV against a human answer key)
 - `python run_nhanes.py` (9,254 real people; labs judge the coded cohort)
+- `python eval_deid.py` (PHI injected into real notes; is the scrubber leaking)
 - `python -m pytest -q` (8 tests, all passing)
 
 ## Status
@@ -52,6 +53,10 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 - Open-i (3,955 hand-MeSH-indexed radiology reports) is the first HUMAN answer key in the
   project: COPD sensitivity 0.93, PPV 0.99, zero false positives on 1,363 normal reports.
   It found two bugs MTSamples could not - a missing synonym and hedges read as facts.
+- De-identification is now measured, not assumed (`eval_deid.py`): 9 kinds of identifier
+  injected into 4,966 real notes. Address and age-over-89 recall were 0.0 and other
+  people's names 0.2; all nine are 1.0 now, with 0 clinical words lost. A floor, not a
+  certificate - real PHI has nicknames, initials and misspellings.
 - The LLM note reader has been tested only with a fake LLM; it still needs a real API run.
   `--hybrid` calls it only for notes the rules cannot read, so the bill stays near zero.
 
@@ -95,6 +100,8 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
   mentions map; all 19 that don't are deliberate refusals, not gaps.
 - Human answer key (`eval_openi.py`): COPD sensitivity 0.93 and PPV 0.99 on 3,955
   hand-indexed reports. The only PPV in the project that is not self-graded.
+- De-identification (`eval_deid.py`): recall 1.0 on all 9 identifier kinds over 4,966 real
+  notes, 0 clinical words lost. Ground truth is injected, so it tests shape, not messiness.
 - Real labs (`run_nhanes.py`): diagnosis codes catch 0.69 of measured diabetes, 0.63 of
   measured hypertension, 0.00 of PHQ-9 depression. Adult prevalence matches published
   NHANES (13.4% / 32.3% / 15.5%), which is the check that the loader reads the files right.
@@ -113,7 +120,9 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 5. LOINC + RxNorm (free, one registration): step 5 maps diagnoses only, so labs and
    medications cannot be coded yet.
 6. Output to the standard OMOP CDM format.
-7. Stronger de-identification (e.g., Microsoft Presidio) and a scale test (10k+ patients).
+7. Stronger de-identification: `eval_deid.py` now scores it, so compare against Presidio
+   or Philter on the same injected notes. Also still self-graded: duplicate detection and
+   fuzzy name linking, which no real dataset here exercises (NHANES has no names).
 8. A simple web demo for pitching (upload CSV → see report).
 
 ## Working agreements
