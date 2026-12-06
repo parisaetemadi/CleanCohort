@@ -148,3 +148,18 @@ Standing instructions from the owner. Read this first; don't re-confirm them in 
 ## This repo
 - `python -m pytest -q` before pushing. Also `python run_demo.py` if the pipeline changed.
 - Comment style here is the `KEY POINTS` bullet list at the end of each file — that is where the explaining goes. See the Code style rules above.
+
+## Answering style
+
+- **Every answer ends with two things: a 2-3 sentence summary, then a graph.** Both, every
+  time, even for a one-line change.
+- The summary is 2-3 sentences and nothing more: what changed, and what it means.
+- The graph is a small text chart of whatever moved. ASCII bars by default; a mermaid
+  diagram when the shape matters more than the numbers. A table is not a graph - draw bars.
+- Nothing numeric moved? Chart what the work touched: files changed, steps run, items
+  found, tests passing.
+
+```
+recall   before  ███████▌            0.75
+         after   █████████▍          0.93
+```
