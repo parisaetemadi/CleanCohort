@@ -51,6 +51,25 @@ SCOPE_ENDS = [
     "which", "causing", "cause of", "etiology", "source of",
 ]
 
+# Hedges: the finding is raised, not asserted. Radiology says "suggestive of emphysema" when
+# it will not commit, and a human MeSH indexer refuses the label there - so a cohort must
+# not count it as a case. Which phrases hedge and which assert was counted on the 3,955
+# hand-indexed Open-i reports (eval_openi.py), not guessed: "suggestive of" and "suggesting"
+# sit on reports the indexer left unlabelled, while "consistent with" (31 reports) and
+# "compatible with" (13) sit on confirmed ones and so are NOT hedges.
+PRE_HEDGE = [
+    "suggestive of", "suggesting", "suggests", "suggest", "could suggest",
+    "may reflect", "may represent", "may be", "might be", "possible", "question",
+    "questionable", "concern for", "concerning for", "suspicious for", "worrisome for",
+    "differential includes", "cannot exclude", "rule out for",
+]
+
+# Hedge what comes BEFORE them.
+POST_HEDGE = [
+    "is suggested", "are suggested", "was suggested", "is suspected", "are suspected",
+    "is possible", "cannot be excluded", "cannot be ruled out", "versus",
+]
+
 FAMILY_WORDS = ["mother", "father", "sister", "brother", "family history", "fhx", "parent",
                 "grandmother", "grandfather"]
 
@@ -67,7 +86,8 @@ Allowed condition concepts: {concepts}
 Rules:
 - Only use concepts from the allowed list.
 - "evidence" must be words copied EXACTLY from the note.
-- status: "affirmed" (patient has it), "negated" (patient does not), or "family" (a relative has it).
+- status: "affirmed" (patient has it), "negated" (patient does not), "uncertain" (raised as
+  a possibility only - "suggestive of", "may represent"), or "family" (a relative has it).
 - smoking status: current, former, never, or unknown.
 
 Return ONLY JSON, like:
@@ -91,10 +111,14 @@ def split_sentences(text: str) -> list[str]:
 def negation_trigger(sentence: str, start: int = None, end: int = None):
     """The phrase that negates the finding, or None. Returning the phrase, not just True,
     is what lets the audit log say WHY a mention was dropped."""
+    return _trigger(sentence, start, end, PRE_NEGATION, POST_NEGATION, PSEUDO_NEGATION)
+
+
+def _trigger(sentence, start, end, pre, post, pseudo):
     # Punctuation becomes spaces so "ruled out." still matches "ruled out", and it is
     # swapped character for character so the match offsets stay valid.
     low = re.sub(r"[^\w\s]", " ", f" {sentence.lower()} ")
-    for phrase in PSEUDO_NEGATION:
+    for phrase in pseudo:
         low = low.replace(f" {phrase} ", " " * (len(phrase) + 2))
 
     # Without a known position, treat the whole sentence as the thing being judged.
@@ -108,20 +132,29 @@ def negation_trigger(sentence: str, start: int = None, end: int = None):
         before = before.rsplit(f" {phrase} ", 1)[-1]
         after = after.split(f" {phrase} ", 1)[0]
 
-    for phrase in sorted(PRE_NEGATION, key=len, reverse=True):
+    for phrase in sorted(pre, key=len, reverse=True):
         if f" {phrase} " in before:
             return phrase
-    for phrase in sorted(POST_NEGATION, key=len, reverse=True):
+    for phrase in sorted(post, key=len, reverse=True):
         if f" {phrase} " in after:
             return phrase
     return None
+
+
+def hedge_trigger(sentence: str, start: int = None, end: int = None):
+    """The phrase that makes the finding a possibility rather than a fact, or None."""
+    return _trigger(sentence, start, end, PRE_HEDGE, POST_HEDGE, pseudo=())
 
 
 def mention_status(sentence: str, start: int = None, end: int = None) -> str:
     s = " " + sentence.lower()
     if any(w in s for w in FAMILY_WORDS):
         return "family"
-    return "negated" if negation_trigger(sentence, start, end) else "affirmed"
+    if negation_trigger(sentence, start, end):
+        return "negated"
+    if hedge_trigger(sentence, start, end):
+        return "uncertain"
+    return "affirmed"
 
 
 def part_of_lookalike(sentence: str, start: int, end: int, concept: str) -> bool:
@@ -303,5 +336,17 @@ def read_all_notes(notes: pd.DataFrame, audit, method: str = "rules", call_llm=N
 #     * we join ALL text blocks instead of reading content[0], because block 0 can be a
 #       thinking block; reading it would return "" and reject every note as invalid JSON
 # - max_tokens is 2000 because thinking tokens share that budget with the JSON answer.
+# - Four statuses, not three: "uncertain" was added after the Open-i reports showed the
+#   reader counting hedges as facts. "Hyperexpanded lungs, suggestive of emphysema" is not
+#   a case - the human MeSH indexer refused the label on 22 such reports and the rules
+#   coded every one. Only "affirmed" reaches the dataset (step 5 filters on it), so a hedge
+#   is now kept with its evidence instead of silently becoming a diagnosis.
+# - Which words hedge was counted, not chosen: "consistent with" sits on 31 confirmed
+#   reports and "compatible with" on 13, so in radiology they ASSERT and are absent from
+#   PRE_HEDGE; "suggestive of" and "suggesting" sit mostly on unlabelled ones.
+# - negation_trigger and hedge_trigger share _trigger, so scope rules are written once:
+#   both stop at SCOPE_ENDS, and "no chest pain but emphysema is seen" keeps the emphysema.
+# - Negation is checked BEFORE hedging, which is why adding hedges cannot move the
+#   negation score in train_negation.py: a negated mention never reaches the hedge test.
 # - The LLM path is tested with a fake LLM (tests/test_pipeline.py), not a real API call yet.
 # ---------------------------------------------------------------------------

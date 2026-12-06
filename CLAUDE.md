@@ -35,6 +35,7 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 
 ## Commands
 - `python run_demo.py` (rules) / `python run_demo.py --use-llm` (needs `anthropic` + `ANTHROPIC_API_KEY`)
+- `python eval_openi.py` (sensitivity + PPV against a human answer key)
 - `python -m pytest -q` (8 tests, all passing)
 
 ## Status
@@ -43,6 +44,9 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
   the same synonym list vocab.py searches, so the rules cannot miss.
 - Also runs on real-shaped data: `run_synthea.py` (300 Synthea patients, real SNOMED/LOINC)
   and 4,966 real clinical notes from MTSamples, where the mean recall floor is 0.95.
+- Open-i (3,955 hand-MeSH-indexed radiology reports) is the first HUMAN answer key in the
+  project: COPD sensitivity 0.93, PPV 0.99, zero false positives on 1,363 normal reports.
+  It found two bugs MTSamples could not - a missing synonym and hedges read as facts.
 - The LLM note reader has been tested only with a fake LLM; it still needs a real API run.
   `--hybrid` calls it only for notes the rules cannot read, so the bill stays near zero.
 
@@ -51,6 +55,8 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 - `data/external/icd10cm/` - official FY2027 ICD-10-CM, 74,879 codes. Source of LOOKALIKES.
 - `data/external/synthea/` - ~1k synthetic patients with real code systems.
 - `data/external/mimic4demo/` - 100 real patients, structured only, no notes.
+- `data/external/openi/` - 3,955 real radiology reports, each indexed by hand with MeSH.
+  LABELLED, CC BY-NC-ND: score against it, never vendor it or ship anything derived.
 - `data/external/negex/` - 2,376 hand-labelled affirmed/negated assertions on 116 real
   discharge summaries. The only LABELLED data in the project. Not vendored into the repo:
   the source has no stated licence and says research use only, so our trigger lists in
@@ -64,6 +70,9 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 
 ## Searched for and NOT usable (don't re-search these)
 - MIMIC-IV-Note, n2c2/i2b2, MIMIC-III-Ext-Notes: credentialing or a data use agreement.
+- All of Us: public tier is aggregates only; participant data needs an institutional DUA.
+- Open PHI-annotated de-identification corpora: none found. i2b2 2014 is still the only
+  real benchmark and it is gated; the open options are tools (Philter, PyDeID), not data.
 - SNOMED CT, OHDSI Athena: licence or registration. ICD-10-CM is the open substitute.
 - BioScope clinical half: anonymised to `*`, needs the 2007 CMC corpus.
 - CMS DE-SynPUF: free but ~60 GB over 159 files, and claims rather than notes. Worth it
@@ -77,16 +86,24 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
   both NegEx's own 271 triggers and a trained classifier.
 - Annotated corpora (`eval_real_notes.py`, third section): 86% of hand-annotated disease
   mentions map; all 19 that don't are deliberate refusals, not gaps.
+- Human answer key (`eval_openi.py`): COPD sensitivity 0.93 and PPV 0.99 on 3,955
+  hand-indexed reports. The only PPV in the project that is not self-graded.
 
 ## Next steps (ideas, in rough order)
 1. Do the exercises in README.md together (learning).
 2. Run the LLM note reader for real and compare it with the rules (agreement table).
    MTSamples is the right test set: real text, and the rules already have a score on it.
 3. ~~Synthea~~ done. Next real data is MIMIC-IV-Note, which needs PhysioNet credentialing
-   plus the CITI course - worth starting early, the approval takes weeks.
-4. Output to the standard OMOP CDM format.
-5. Stronger de-identification (e.g., Microsoft Presidio) and a scale test (10k+ patients).
-6. A simple web demo for pitching (upload CSV → see report).
+   plus the CITI course - worth starting early, the approval takes weeks. MIPA (CC-BY)
+   ships expert phenotype labels for 1,388 of those notes, so credentialing now buys a
+   second human answer key, not just more text.
+4. NHANES (public domain, no sign-up): real surveys, labs and minute-level wearable step
+   counts. The pitch claims surveys and wearables and only fake data backs that today.
+5. LOINC + RxNorm (free, one registration): step 5 maps diagnoses only, so labs and
+   medications cannot be coded yet.
+6. Output to the standard OMOP CDM format.
+7. Stronger de-identification (e.g., Microsoft Presidio) and a scale test (10k+ patients).
+8. A simple web demo for pitching (upload CSV → see report).
 
 ## Working agreements
 

@@ -175,6 +175,25 @@ def test_negation_respects_scope_and_pseudo_negations():
     assert _status("PMH significant for asthma.", "asthma") == "affirmed"
 
 
+def test_hedged_findings_are_uncertain_not_affirmed():
+    """Every case here came from a real Open-i report the human indexer refused to label."""
+    assert _status("Hyperexpanded lungs, suggestive of emphysema.", "emphysema") == "uncertain"
+    assert _status("Chronic interstitial pattern, may reflect COPD.", "COPD") == "uncertain"
+    assert _status("Possible COPD but no acute disease.", "COPD") == "uncertain"
+    # "consistent with" asserts in radiology - 31 confirmed reports say so
+    assert _status("Flattened diaphragms consistent with emphysema.", "emphysema") == "affirmed"
+    # negation still wins over hedging
+    assert _status("No evidence of emphysema.", "emphysema") == "negated"
+
+
+def test_uncertain_mentions_do_not_enter_the_dataset():
+    """A hedge must not become a diagnosis: step 5 keeps affirmed mentions only."""
+    mentions, _ = extract_with_rules("Findings suggestive of emphysema. Patient has HTN.")
+    by_concept = {m["concept"]: m["status"] for m in mentions}
+    assert by_concept["copd"] == "uncertain"
+    assert by_concept["hypertension"] == "affirmed"
+
+
 def test_negation_trigger_is_reported_for_the_audit_log():
     """A dropped mention has to be explainable, so the phrase itself comes back."""
     s = "The patient does not have asthma."

@@ -81,13 +81,17 @@ tool that reads notes is **free text**, and that is the scarcest thing.
 
 | Source | Size | Licence / access | What it gives us |
 |---|---|---|---|
-| [MTSamples](https://huggingface.co/datasets/harishnair04/mtsamples) | 4,966 notes | CC0, no sign-up | **Real clinical free text** — the only open source of it found |
+| [MTSamples](https://huggingface.co/datasets/harishnair04/mtsamples) | 4,966 notes | CC0, no sign-up | **Real clinical free text**, no answer key |
+| [Open-i / NLM-CXR](https://openi.nlm.nih.gov/) | 3,955 reports | CC BY-NC-ND, no sign-up | **Real free text WITH a human answer key** — MeSH indexed by hand, so false positives can be counted |
 | [NegEx release](https://github.com/chapmanbe/negex) | 2,376 assertions | Open repo, no stated licence | **Labels** — affirmed/negated on 116 real discharge summaries |
 | [ICD-10-CM FY2027](https://www.cms.gov/medicare/coding-billing/icd-10-codes) | 74,879 codes | Public, CMS | Official diagnosis wording, and the lookalikes |
 | [BC5CDR + NCBI Disease](https://github.com/JHnlp/BioCreative-V-CDR-Corpus) | 12,850 mentions | Open | Disease mentions annotated by hand — an independent check on the vocabulary |
 | [CASI](https://conservancy.umn.edu/items/6651323b-444a-479e-a41a-abca58c2e721) | 440 abbreviations | UMN Conservancy | Which clinical abbreviations are ambiguous, from 604,944 real notes |
 | [BioScope](https://rgai.inf.u-szeged.hu/node/105) | 11,871 sentences | Free for research | Negation + scope, but its clinical half is anonymised to `*` |
 | [Synthea](https://synthetichealth.github.io/synthea/) | ~1k patients | Open | Structured EHR with real SNOMED/LOINC codes |
+| [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) | ~10k people/cycle | Public domain, no sign-up | Real surveys + labs, and [minute-level wearable step counts](https://physionet.org/content/minute-level-step-count-nhanes/) — the survey and wearable arms of the pitch |
+| [MIPA](https://www.medrxiv.org/content/10.64898/2026.04.16.26350888v1) | 1,388 notes | Labels CC-BY; notes need PhysioNet | Expert phenotype labels **on MIMIC-IV notes** — makes the credentialing worth doing |
+| [LOINC](https://loinc.org/downloads/) / [RxNorm](https://www.nlm.nih.gov/research/umls/rxnorm/) | labs, drugs | Free with registration | Lab and medication codes; step 5 is ICD-10-CM only today |
 | [MIMIC-IV demo](https://physionet.org/content/mimic-iv-demo/) | 100 patients | ODbL, no sign-up | Real labs and ICD codes — **no notes** |
 | MIMIC-IV-Note | ~330k notes | PhysioNet credentialing + CITI course | The real prize, gated |
 | n2c2 / i2b2 | task corpora | Harvard DBMI data use agreement | Annotated NLP benchmarks, gated |
@@ -102,11 +106,23 @@ curl -L -o data/external/mtsamples/mtsamples.csv \
 curl -L -o data/external/icd10cm/icd10cm-2027.zip \
   https://www.cms.gov/files/zip/2027-code-descriptions-tabular-order.zip
 unzip -q data/external/icd10cm/icd10cm-2027.zip -d data/external/icd10cm
+
+# Open-i: 3,955 real radiology reports, each MeSH-indexed by hand (python eval_openi.py)
+mkdir -p data/external/openi
+curl -L -o data/external/openi/reports.tgz \
+  https://openi.nlm.nih.gov/imgs/collections/NLMCXR_reports.tgz
+tar xzf data/external/openi/reports.tgz -C data/external/openi
 ```
 
 MTSamples are transcription samples rather than verified records, and they carry no answer
 key — so they measure whether the vocabulary matches how clinicians write, not whether a
 diagnosis is correct. That is still the question the fake data cannot answer.
+
+Open-i answers the half MTSamples cannot. Its reports were indexed with MeSH terms by a
+person, so "the rules found COPD here and the indexer did not" is a false positive rather
+than an argument. `python eval_openi.py` prints sensitivity and PPV against that key, the
+lookalike traps a human says are a different disease, and the false positives on 1,363
+reports a human called normal.
 
 ### What the real text changed
 
@@ -120,6 +136,26 @@ Three bugs only real text could expose: `ST depression` and `respiratory depress
 being read as the mood disorder, and `subcutaneous emphysema` — air under the skin after
 trauma — as COPD. Step 5 had a lookalike guard; step 4 did not. Now both share one list,
 built by searching the official codebook rather than by guessing.
+
+### What the human answer key changed
+
+| | Before | After |
+|---|---|---|
+| COPD sensitivity vs hand-indexed MeSH | 0.75 | **0.93** |
+| COPD PPV vs hand-indexed MeSH | 0.84 | **0.99** |
+| Pulmonary hypertension miscoded as hypertension | 6 reports | **0** |
+| False positives on 1,363 "normal" reports | 0 | **0** |
+
+Two more bugs, both invisible without labels. Radiologists write "emphysematous changes",
+never "emphysema changes", and that one missing word was a quarter of the COPD cases. And
+every remaining false positive was a **hedge**: "hyperexpanded lungs, suggestive of
+emphysema" is a possibility a chest film raises, not a diagnosis a cohort should contain —
+the indexer refused the label on 22 such reports and the pipeline coded all of them. There
+is now a fourth mention status, `uncertain`, and only `affirmed` reaches the dataset.
+
+Which words hedge was counted rather than chosen: `consistent with` appears on 31
+confirmed reports and `compatible with` on 13, so in radiology they assert and are not
+hedges; `suggestive of` and `suggesting` sit mostly on reports left unlabelled.
 
 ### Negation, measured against labels
 
@@ -137,6 +173,7 @@ Held out **by report**, so no summary's wording appears on both sides:
 
 ```bash
 python train_negation.py     # reproduces the table
+python eval_openi.py         # sensitivity and PPV against a human answer key
 ```
 
 **The classifier lost**, and that is the useful result: negation is regular enough that a

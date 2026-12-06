@@ -23,7 +23,8 @@ CONDITIONS = {
         "icd10": "J44",
         "label": "Chronic obstructive pulmonary disease",
         "synonyms": ["copd", "chronic obstructive pulmonary disease", "emphysema",
-                     "chronic obstructive lung disease", "chronic obstructive airway disease"],
+                     "emphysematous", "chronic obstructive lung disease",
+                     "chronic obstructive airway disease"],
     },
     "depression": {
         "icd10": "F32",
@@ -56,6 +57,7 @@ LOOKALIKES = {
     "hypertension": [
         "pulmonary hypertension", "ocular hypertension", "portal hypertension",
         "intracranial hypertension", "venous hypertension", "chronic venous hypertension",
+        "pulmonary arterial hypertension", "pulmonary artery hypertension",
         "gestational hypertension", "pregnancy-induced hypertension",
         "pre-existing hypertension", "maternal hypertension", "renovascular hypertension",
         "secondary hypertension", "white coat hypertension",
@@ -63,7 +65,8 @@ LOOKALIKES = {
     ],
     "asthma": [],
     "copd": [
-        "subcutaneous emphysema", "mediastinal emphysema", "interstitial emphysema",
+        "subcutaneous emphysema", "subcutaneous emphysematous",
+        "mediastinal emphysema", "mediastinal emphysematous", "interstitial emphysema",
         "surgical emphysema", "compensatory emphysema", "traumatic emphysema",
     ],
     "depression": [
@@ -129,6 +132,13 @@ PLAUSIBLE_RANGES = {
 #   reading, not a diagnosis), "dysthymia" (F34.1, a different disorder from F32), and a
 #   bare "depressed" (about a fifth of its uses in real notes are "depressed fracture",
 #   "depressed breath sounds" or a depressed ST segment, so "depressed mood" is in instead).
+# - "emphysematous" is a synonym because real radiologists write "emphysematous changes",
+#   never "emphysema changes": adding it took COPD sensitivity on the hand-indexed Open-i
+#   reports from 0.75 to 0.93. Its two lookalikes ("subcutaneous/mediastinal
+#   emphysematous") had to be added with it, since the guard matches whole phrases.
+# - "pulmonary arterial/artery hypertension" are lookalikes for the same reason: only
+#   "pulmonary hypertension" was listed, and the other two wordings were coded as
+#   essential hypertension in 6 real reports. A lookalike list needs every wording.
 # - PLAUSIBLE_RANGES: values outside these are physically impossible -> treated as errors.
 # - EXERCISE: "low mood disorder" is missing from depression on purpose. Run the
 #   pipeline, find it under "Unmapped diagnosis terms" in the quality report, add it
