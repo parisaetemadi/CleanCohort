@@ -213,3 +213,44 @@ def test_a_lookalike_inside_the_matched_term_does_not_block_it():
     found = {m["concept"] for m in extract_with_rules(
         "History of non-insulin-dependent diabetes mellitus.")[0]}
     assert found == {"type2_diabetes"}
+
+
+def test_nhanes_phq9_ignores_refusals_and_counts_real_zeros():
+    """NHANES codes 7 and 9 as refused/don't know, and a real 0 means "not at all"."""
+    import pandas as pd
+
+    from cleancohort.load_nhanes import phq9
+
+    all_zero = pd.Series({f"DPQ{n:03d}": 0.0 for n in range(10, 100, 10)})
+    assert phq9(all_zero) == 0
+
+    moderate = pd.Series({f"DPQ{n:03d}": 2.0 for n in range(10, 100, 10)})
+    assert phq9(moderate) == 18
+
+    refused = moderate.copy()
+    refused["DPQ050"] = 9.0
+    assert phq9(refused) is None
+
+
+def test_nhanes_blood_pressure_drops_unreadable_zeros():
+    """A diastolic of 0 is an unreadable sound. Averaging it in would invent hypotension."""
+    import pandas as pd
+
+    from cleancohort.load_nhanes import mean_bp
+
+    assert mean_bp(pd.Series({"BPXSY1": 120.0, "BPXDI1": 80.0,
+                              "BPXSY2": 130.0, "BPXDI2": 0.0})) == "125/80"
+    assert mean_bp(pd.Series({"BPXSY1": 120.0, "BPXDI1": 0.0})) == ""
+
+
+def test_nhanes_borderline_diabetes_is_written_out_not_hidden():
+    """It must reach the pipeline as text, so the lookalike guard is what refuses it."""
+    import pandas as pd
+
+    from cleancohort.load_nhanes import diagnosis_text
+
+    assert diagnosis_text(pd.Series({"DIQ010": 3.0})) == "borderline diabetes"
+    assert diagnosis_text(pd.Series({"DIQ010": 1.0, "BPQ020": 1.0})) == "diabetes; hypertension"
+    assert diagnosis_text(pd.Series({"DIQ010": 9.0})) == ""
+    assert map_term("borderline diabetes")[0] is None
+

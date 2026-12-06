@@ -89,7 +89,7 @@ tool that reads notes is **free text**, and that is the scarcest thing.
 | [CASI](https://conservancy.umn.edu/items/6651323b-444a-479e-a41a-abca58c2e721) | 440 abbreviations | UMN Conservancy | Which clinical abbreviations are ambiguous, from 604,944 real notes |
 | [BioScope](https://rgai.inf.u-szeged.hu/node/105) | 11,871 sentences | Free for research | Negation + scope, but its clinical half is anonymised to `*` |
 | [Synthea](https://synthetichealth.github.io/synthea/) | ~1k patients | Open | Structured EHR with real SNOMED/LOINC codes |
-| [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) | ~10k people/cycle | Public domain, no sign-up | Real surveys + labs, and [minute-level wearable step counts](https://physionet.org/content/minute-level-step-count-nhanes/) — the survey and wearable arms of the pitch |
+| [NHANES](https://wwwn.cdc.gov/nchs/nhanes/) | 9,254 people | Public domain, no sign-up | **Real labs as an answer key** — asks what a doctor said AND measures it. `run_nhanes.py` |
 | [MIPA](https://www.medrxiv.org/content/10.64898/2026.04.16.26350888v1) | 1,388 notes | Labels CC-BY; notes need PhysioNet | Expert phenotype labels **on MIMIC-IV notes** — makes the credentialing worth doing |
 | [LOINC](https://loinc.org/downloads/) / [RxNorm](https://www.nlm.nih.gov/research/umls/rxnorm/) | labs, drugs | Free with registration | Lab and medication codes; step 5 is ICD-10-CM only today |
 | [MIMIC-IV demo](https://physionet.org/content/mimic-iv-demo/) | 100 patients | ODbL, no sign-up | Real labs and ICD codes — **no notes** |
@@ -106,6 +106,13 @@ curl -L -o data/external/mtsamples/mtsamples.csv \
 curl -L -o data/external/icd10cm/icd10cm-2027.zip \
   https://www.cms.gov/files/zip/2027-code-descriptions-tabular-order.zip
 unzip -q data/external/icd10cm/icd10cm-2027.zip -d data/external/icd10cm
+
+# NHANES 2017-2018: 9,254 real people, questionnaire + labs (python run_nhanes.py)
+mkdir -p data/external/nhanes
+for f in DEMO_J DIQ_J BPQ_J MCQ_J DPQ_J GHB_J GLU_J BMX_J BPX_J SMQ_J HUQ_J; do
+  curl -L -o "data/external/nhanes/$f.xpt" \
+    "https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2017/DataFiles/$f.xpt"
+done
 
 # Open-i: 3,955 real radiology reports, each MeSH-indexed by hand (python eval_openi.py)
 mkdir -p data/external/openi
@@ -157,6 +164,27 @@ Which words hedge was counted rather than chosen: `consistent with` appears on 3
 confirmed reports and `compatible with` on 13, so in radiology they assert and are not
 hedges; `suggestive of` and `suggesting` sit mostly on reports left unlabelled.
 
+### What real labs changed
+
+NHANES asks people what a doctor has told them **and** measures them. The questionnaire
+goes into the diagnosis field the pipeline reads; the labs never touch it and judge the
+result. `python run_nhanes.py`:
+
+| Condition | Measure positive | Found by diagnosis codes | Missed |
+|---|---|---|---|
+| Type 2 diabetes (HbA1c ≥6.5 or glucose ≥126) | 865 | 601 — **0.69** | 264 |
+| Hypertension (mean BP ≥140/90) | 1,235 | 777 — **0.63** | 458 |
+| Depression (PHQ-9 ≥10) | 459 | 0 — **0.00** | 459 |
+
+That last row is the pitch in one line: NHANES never asks "were you told you have
+depression", so a cohort built from structured fields alone finds none of the 459 people
+who screen positive. 1,152 people told they have hypertension measure normal today — not
+false positives, but treatment working, which is why a study must not score them as errors.
+
+Two real defects surfaced on the first run: 1,426 weights were deleted as "impossible"
+because the plausibility range started at 25 kg and NHANES includes children, and every
+stored zero in an NHANES `.xpt` file arrives as `5.4e-79`, so a PHQ-9 of 0 was not 0.
+
 ### Negation, measured against labels
 
 Deciding whether a note says a patient **has** a condition or says they **do not** is what
@@ -174,6 +202,7 @@ Held out **by report**, so no summary's wording appears on both sides:
 ```bash
 python train_negation.py     # reproduces the table
 python eval_openi.py         # sensitivity and PPV against a human answer key
+python run_nhanes.py         # 9,254 real people, labs as the answer key
 ```
 
 **The classifier lost**, and that is the useful result: negation is regular enough that a

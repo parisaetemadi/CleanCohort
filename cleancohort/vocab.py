@@ -95,7 +95,7 @@ OBSERVATIONS = {
 }
 
 PLAUSIBLE_RANGES = {
-    "weight_kg":    (25, 300),
+    "weight_kg":    (2, 300),
     "glucose_mmol": (1, 40),
     "sbp":          (60, 260),
     "dbp":          (30, 160),
@@ -140,6 +140,11 @@ PLAUSIBLE_RANGES = {
 #   "pulmonary hypertension" was listed, and the other two wordings were coded as
 #   essential hypertension in 6 real reports. A lookalike list needs every wording.
 # - PLAUSIBLE_RANGES: values outside these are physically impossible -> treated as errors.
+# - weight_kg starts at 2, not 25: the first NHANES run deleted 1,426 real weights as
+#   "impossible" because they belonged to children, the lightest a 10 kg toddler. A
+#   plausibility range written for adults quietly throws away everyone who is not one, and
+#   a tool for building cohorts must not decide who counts as a patient. 2 kg is a
+#   survivable birth weight; below that is a data error, not a person.
 # - EXERCISE: "low mood disorder" is missing from depression on purpose. Run the
 #   pipeline, find it under "Unmapped diagnosis terms" in the quality report, add it
 #   here, run again, and watch depression sensitivity go up in the validation table.

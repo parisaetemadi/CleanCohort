@@ -36,6 +36,7 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 ## Commands
 - `python run_demo.py` (rules) / `python run_demo.py --use-llm` (needs `anthropic` + `ANTHROPIC_API_KEY`)
 - `python eval_openi.py` (sensitivity + PPV against a human answer key)
+- `python run_nhanes.py` (9,254 real people; labs judge the coded cohort)
 - `python -m pytest -q` (8 tests, all passing)
 
 ## Status
@@ -44,6 +45,10 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
   the same synonym list vocab.py searches, so the rules cannot miss.
 - Also runs on real-shaped data: `run_synthea.py` (300 Synthea patients, real SNOMED/LOINC)
   and 4,966 real clinical notes from MTSamples, where the mean recall floor is 0.95.
+- NHANES (9,254 real people) is the first run where the answer key is a LAB, not a label:
+  codes alone find 69% of measured diabetes, 63% of measured hypertension and 0% of the 459
+  PHQ-9-positive people. It found two bugs: weights under 25 kg (children) were deleted as
+  impossible, and a stored 0 in an .xpt file reads as 5.4e-79.
 - Open-i (3,955 hand-MeSH-indexed radiology reports) is the first HUMAN answer key in the
   project: COPD sensitivity 0.93, PPV 0.99, zero false positives on 1,363 normal reports.
   It found two bugs MTSamples could not - a missing synonym and hedges read as facts.
@@ -55,6 +60,8 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
 - `data/external/icd10cm/` - official FY2027 ICD-10-CM, 74,879 codes. Source of LOOKALIKES.
 - `data/external/synthea/` - ~1k synthetic patients with real code systems.
 - `data/external/mimic4demo/` - 100 real patients, structured only, no notes.
+- `data/external/nhanes/` - NHANES 2017-2018 questionnaire, labs, BP, smoking. Public
+  domain, no sign-up. Its labs are an answer key the pipeline never sees.
 - `data/external/openi/` - 3,955 real radiology reports, each indexed by hand with MeSH.
   LABELLED, CC BY-NC-ND: score against it, never vendor it or ship anything derived.
 - `data/external/negex/` - 2,376 hand-labelled affirmed/negated assertions on 116 real
@@ -88,6 +95,9 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
   mentions map; all 19 that don't are deliberate refusals, not gaps.
 - Human answer key (`eval_openi.py`): COPD sensitivity 0.93 and PPV 0.99 on 3,955
   hand-indexed reports. The only PPV in the project that is not self-graded.
+- Real labs (`run_nhanes.py`): diagnosis codes catch 0.69 of measured diabetes, 0.63 of
+  measured hypertension, 0.00 of PHQ-9 depression. Adult prevalence matches published
+  NHANES (13.4% / 32.3% / 15.5%), which is the check that the loader reads the files right.
 
 ## Next steps (ideas, in rough order)
 1. Do the exercises in README.md together (learning).
@@ -97,8 +107,9 @@ Order matters: link before de-identifying (needs names/DOB), and de-identify bef
    plus the CITI course - worth starting early, the approval takes weeks. MIPA (CC-BY)
    ships expert phenotype labels for 1,388 of those notes, so credentialing now buys a
    second human answer key, not just more text.
-4. NHANES (public domain, no sign-up): real surveys, labs and minute-level wearable step
-   counts. The pitch claims surveys and wearables and only fake data backs that today.
+4. ~~NHANES~~ done (`run_nhanes.py`). Still missing: the wearable arm. NHANES 2011-2014
+   has real accelerometer data (PhysioNet, open access), which would need the 2011-2014
+   cycle loaded instead of 2017-2018, and it is minute-level, so expect GBs.
 5. LOINC + RxNorm (free, one registration): step 5 maps diagnoses only, so labs and
    medications cannot be coded yet.
 6. Output to the standard OMOP CDM format.
