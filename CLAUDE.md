@@ -170,6 +170,21 @@ Standing instructions from the owner. Read this first; don't re-confirm them in 
 - `python -m pytest -q` before pushing. Also `python run_demo.py` if the pipeline changed.
 - Comment style here is the `KEY POINTS` bullet list at the end of each file — that is where the explaining goes. See the Code style rules above.
 
+## Tool output discipline
+- Pipe noisy commands: `cmd 2>&1 | tail -5`. Never let a stack trace print twice.
+- A command that fails the same way twice: stop and change approach, don't retry a third time.
+- Don't `cat` a data file to inspect it — query one field (`python3 -c`, `jq -r`).
+- One scratch script, re-run with an argument. Never `try2.js` … `try8.js`.
+
+## What is cheap here and what is not
+- `python -m pytest -q` is cheap and is the default check. The `eval_*.py` and `run_*.py`
+  scripts are not: they load corpora and models. Run one eval, on one corpus, and only when
+  the change touches that path.
+- Never print notes or a whole frame. Print `df.shape`, three rows, or the metric alone —
+  a note dump is both enormous and PHI-shaped.
+- Judge a de-identification or linkage change by the harness's own numbers (precision,
+  recall, counts), never by one note that looks right.
+
 ## Answering style
 
 - **Max 2-3 sentences. Direct, on point, no fluff.** No preamble, no recap, no restating
